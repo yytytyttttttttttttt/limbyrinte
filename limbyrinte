@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+<title>Labyrinthe 15x15 - Croix directionnelle</title>
+<style>
+  body {
+    margin: 0;
+    background: black;
+    color: limegreen;
+    font-family: 'Courier New', monospace;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    touch-action: none;
+  }
+  .screen {
+    border: 6px solid #444;
+    border-radius: 16px;
+    box-shadow: 0 0 25px limegreen;
+    width: 95vw;
+    max-width: 480px;
+    height: 95vh;
+    max-height: 720px;
+    background: #000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px;
+    box-sizing: border-box;
+    position: relative;
+  }
+  #timer {
+    font-size: 18px;
+    font-weight: bold;
+    margin-bottom: 10px;
+    user-select: none;
+  }
+  .text {
+    font-size: 20px;
+    animation: blink 1s infinite;
+    text-align: center;
+    padding: 20px;
+    user-select: none;
+  }
+  @keyframes blink {
+    0%, 50%, 100% { opacity: 1; }
+    25%, 75% { opacity: 0; }
+  }
+  .maze {
+    display: none;
+    grid-template-columns: repeat(15, 1fr);
+    grid-gap: 2px;
+    width: 100%;
+    max-width: 450px;
+    margin-bottom: 10px;
+    user-select: none;
+  }
+  .cell {
+    aspect-ratio: 1;
+    background: #2a2a2a;
+    position: relative;
+    border-radius: 4px;
+    box-shadow: inset 1px 1px 3px #1a1a1a;
+  }
+  .wall {
+    background: linear-gradient(45deg, #0a5e0a, #145214);
+    box-shadow:
+      inset 2px 2px 5px #4a874a,
+      inset -2px -2px 5px #084208;
+    border-radius: 6px;
+  }
+  .player {
+    position: absolute;
+    width: 60%;
+    height: 60%;
+    background: radial-gradient(circle at center, yellow 60%, #bbaa00 90%);
+    box-shadow: 0 0 10px 3px yellow;
+    border-radius: 50%;
+    top: 20%;
+    left: 20%;
+  }
+  .exit {
+    background: radial-gradient(circle at center, red 40%, #770000 90%);
+    box-shadow: 0 0 12px 4px red;
+    border-radius: 6px;
+  }
+  #victory {
+    display: none;
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(0,0,0,0.95);
+    color: lime;
+    font-size: 22px;
+    padding: 20px;
+    text-align: center;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+    z-index: 10;
+    user-select: none;
+  }
+  #victory button {
+    margin-top: 20px;
+    cursor: pointer;
+  }
+
+  #dpadContainer {
+    display: none;
+    width: 140px;
+    height: 140px;
+    position: relative;
+    margin-bottom: 10px;
+    user-select: none;
+  }
+
+  .dpad-button {
+    position: absolute;
+    width: 50px;
+    height: 50px;
+    background: rgba(100, 255, 100, 0.15);
+    border: 3px solid limegreen;
+    border-radius: 10px;
+    box-shadow: 0 0 8px limegreen;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    font-weight: bold;
+    color: limegreen;
+    touch-action: none;
+    user-select: none;
+  }
+
+  .dpad-button:active {
+    background: rgba(100, 255, 100, 0.5);
+    box-shadow: 0 0 15px 5px limegreen;
+  }
+
+  #btnUp {
+    top: 0;
+    left: 45px;
+  }
+  #btnDown {
+    bottom: 0;
+    left: 45px;
+  }
+  #btnLeft {
+    top: 45px;
+    left: 0;
+  }
+  #btnRight {
+    top: 45px;
+    right: 0;
+  }
+</style>
+</head>
+<body>
+  <div class="screen" id="gameScreen">
+    <div id="timer">Temps : 0 s</div>
+    <div class="text" id="menuText">🕹️ TAP TO ESCAPE 🕹️</div>
+    <div class="maze" id="maze"></div>
+    <div id="dpadContainer">
+      <div id="btnUp" class="dpad-button">↑</div>
+      <div id="btnDown" class="dpad-button">↓</div>
+      <div id="btnLeft" class="dpad-button">←</div>
+      <div id="btnRight" class="dpad-button">→</div>
+    </div>
+    <div id="victory">
+      🎉 Tu as réussi à t’échapper ! 🎉
+      <button class="btn" onclick="restart()">Rejouer</button>
+    </div>
+  </div>
+<script>
+  const mazeEl = document.getElementById("maze");
+  const victory = document.getElementById("victory");
+  const menuText = document.getElementById("menuText");
+  const gameScreen = document.getElementById("gameScreen");
+  const timerEl = document.getElementById("timer");
+  const dpadContainer = document.getElementById("dpadContainer");
+
+  const btnUp = document.getElementById("btnUp");
+  const btnDown = document.getElementById("btnDown");
+  const btnLeft = document.getElementById("btnLeft");
+  const btnRight = document.getElementById("btnRight");
+
+  const mazeSize = 15;
+
+  const maze = [
+    "WWWWWWWWWWWWWWW",
+    "WP  W        WW",
+    "W W W WWWWWW W",
+    "W W W W    W W",
+    "W   W W WW W W",
+    "WWW W W WW W W",
+    "W   W W    W W",
+    "W WWW WWWWWW W",
+    "W     W      W",
+    "W WWW W WWWW W",
+    "W W   W    W W",
+    "W W WWWWWW W W",
+    "W W        W W",
+    "W WWWWWWWWW E ",
+    "WWWWWWWWWWWWWWW"
+  ].map(row => row.split(""));
+
+  let playerPos = { x: 1, y: 1 };
+  let timer = 0;
+  let timerInterval;
+  let canMove = true;
+  let moveInterval = null;
+  let currentDir = null; // {dx, dy}
+
+  function updateTimer() {
+    timer++;
+    timerEl.textContent = `Temps : ${timer} s`;
+  }
+
+  function drawMaze() {
+    mazeEl.innerHTML = "";
+    mazeEl.style.display = "grid";
+    mazeEl.style.gridTemplateColumns = `repeat(${mazeSize}, 1fr)`;
+
+    for (let y = 0; y < mazeSize; y++) {
+      for (let x = 0; x < mazeSize; x++) {
+        const cell = document.createElement("div");
+        cell.classList.add("cell");
+        const value = maze[y][x];
+        if (value === "W") {
+          cell.classList.add("wall");
+        }
+        if (value === "E") {
+          cell.classList.add("exit");
+        }
+        if (x === playerPos.x && y === playerPos.y) {
+          const playerDot = document.createElement("div");
+          playerDot.classList.add("player");
+          cell.appendChild(playerDot);
+        }
+        mazeEl.appendChild(cell);
+      }
+    }
+  }
+
+  function move(dx, dy) {
+    if (!canMove) return false;
+    const newX = playerPos.x + dx;
+    const newY = playerPos.y + dy;
+    const next = maze[newY]?.[newX];
+    if (next && next !== "W") {
+      playerPos = { x: newX, y: newY };
+      drawMaze();
+      if (next === "E") {
+        setTimeout(() => {
+          victory.style.display = "flex";
+          clearInterval(timerInterval);
+          dpadContainer.style.display = "none";
+          stopMoving();
+        }, 200);
+      }
+      canMove = false;
+      setTimeout(() => { canMove = true; }, 200);
+      return true;
+    }
+    return false;
+  }
+
+  function startMoving(dx, dy) {
+    if (currentDir && currentDir.dx === dx && currentDir.dy === dy) return;
+    currentDir = { dx, dy };
+    if (moveInterval) clearInterval(moveInterval);
+    // Faire un move tout de suite, puis répéter
+    move(dx, dy);
+    moveInterval = setInterval(() => {
+      move(dx, dy);
+    }, 300);
+  }
+
+  function stopMoving() {
+    currentDir = null;
+    if (moveInterval) {
+      clearInterval(moveInterval);
+      moveInterval = null;
+    }
+  }
+
+  function restart() {
+    victory.style.display = "none";
+    playerPos = { x: 1, y: 1 };
+    timer = 0;
+    timerEl.textContent = `Temps : 0 s`;
+    drawMaze();
+    clearInterval(timerInterval);
+    timerInterval = setInterval(updateTimer, 1000);
+    dpadContainer.style.display = "block";
+    stopMoving();
+  }
+
+  function startGame() {
+    if (menuText.style.display !== "none") {
+      menuText.style.display = "none";
+      dpadContainer.style.display = "block";
+      drawMaze();
+      timer = 0;
+      timerEl.textContent = `Temps : 0 s`;
+      timerInterval = setInterval(updateTimer, 1000);
+    }
+  }
+
+  gameScreen.addEventListener("click", startGame);
+  gameScreen.addEventListener("touchstart", startGame);
+
+  // Gestion des boutons du dpad
+
+  function addHoldListeners(button, dx, dy) {
+    let intervalId = null;
+
+    function start() {
+      if (intervalId) return;
+      startMoving(dx, dy);
+      intervalId = setInterval(() => {
+        move(dx, dy);
+      }, 300);
+    }
+
+    function stop() {
+      if (intervalId) {
+        clearInterval(intervalId);
+        intervalId = null;
+      }
+      stopMoving();
+    }
+
+    // Support tactile
+    button.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      start();
+    });
+    button.addEventListener("touchend", (e) => {
+      e.preventDefault();
+      stop();
+    });
+    button.addEventListener("touchcancel", (e) => {
+      e.preventDefault();
+      stop();
+    });
+
+    // Support souris (click et maintien)
+    button.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      start();
+    });
+    button.addEventListener("mouseup", (e) => {
+      e.preventDefault();
+      stop();
+    });
+    button.addEventListener("mouseleave", (e) => {
+      e.preventDefault();
+      stop();
+    });
+  }
+
+  addHoldListeners(btnUp, 0, -1);
+  addHoldListeners(btnDown, 0, 1);
+  addHoldListeners(btnLeft, -1, 0);
+  addHoldListeners(btnRight, 1, 0);
+</script>
+</body>
+</html>
